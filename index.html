@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>이커머스 프로모션 손익 계산기 V2.1</title>
+<style>
+  /* ===== 색상 설정: 여기 값만 바꾸면 전체 색이 바뀝니다 ===== */
+  :root {
+    --navy: #14285a; --bg: #f7f8fb; --card: #ffffff; --line: #e3e7ef;
+    --text: #1d2433; --muted: #6b7386; --profit: #138a4b; --loss: #d12f2f;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Pretendard", "Malgun Gothic", "맑은 고딕", sans-serif;
+         background: var(--bg); color: var(--text); line-height: 1.5; }
+  header { background: #fff; border-bottom: 3px solid var(--navy); padding: 18px 24px; }
+  header h1 { font-size: 21px; color: var(--navy); }
+  header p { font-size: 13px; color: var(--muted); }
+  main { max-width: 1180px; margin: 0 auto; padding: 20px 16px 40px; }
+
+  /* 상단 KPI 카드 */
+  .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+          padding: 20px; box-shadow: 0 2px 8px rgba(20, 40, 90, .05); }
+  .kpi { border-top: 4px solid var(--navy); }
+  .kpi span { font-size: 13px; color: var(--muted); }
+  .kpi strong { display: block; font-size: 26px; color: var(--navy); margin-top: 4px; overflow-wrap: anywhere; }
+
+  /* 좌측 입력 / 우측 결과 */
+  .layout { display: grid; grid-template-columns: 340px 1fr; gap: 16px; align-items: start; }
+  .results { display: grid; gap: 16px; min-width: 0; }
+  h2 { font-size: 16px; color: var(--navy); margin-bottom: 14px; }
+
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+  .input-wrap { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 0 12px; }
+  .input-wrap:focus-within { border-color: var(--navy); box-shadow: 0 0 0 3px rgba(20, 40, 90, .12); }
+  .input-wrap input { flex: 1; min-width: 0; border: 0; outline: 0; padding: 10px 0; font: inherit;
+                      font-size: 16px; text-align: right; background: transparent; color: var(--text); }
+  .input-wrap em { font-style: normal; font-size: 13px; color: var(--muted); margin-left: 8px; }
+  .field.invalid .input-wrap { border-color: var(--loss); background: #fff5f5; }
+  .error { font-size: 12px; color: var(--loss); }
+  button { width: 100%; padding: 11px; margin-top: 4px; border: 0; border-radius: 8px;
+           background: var(--navy); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+  button:hover { opacity: .9; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td { padding: 9px 4px; border-bottom: 1px solid var(--line); }
+  td:last-child { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+  tr.strong td { background: #f0f3fa; color: var(--navy); }
+
+  /* 도넛 차트 */
+  .chart { display: flex; gap: 28px; align-items: center; flex-wrap: wrap; justify-content: center; }
+  .chart svg { width: 210px; height: 210px; flex-shrink: 0; }
+  .legend { list-style: none; flex: 1; min-width: 240px; font-size: 13px; }
+  .legend li { display: flex; align-items: center; gap: 8px; padding: 5px 0; }
+  .legend i { width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0; }
+  .legend b { margin-left: auto; text-align: right; }
+  .note { font-size: 12px; color: var(--muted); margin-top: 10px; }
+
+  /* VAT·채널 설정 선택 상자 */
+  select { font: inherit; font-size: 12px; color: var(--text); background: #fff;
+           border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; cursor: pointer; }
+  select:focus { outline: 0; border-color: var(--navy); box-shadow: 0 0 0 3px rgba(20, 40, 90, .12); }
+  select.wide { width: 100%; font-size: 16px; padding: 9px 10px; border-radius: 8px; }
+  .field-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .field .field-head label { margin-bottom: 0; }
+  .options { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+  .options label.option { display: block; font-size: 11px; font-weight: 400; color: var(--muted); margin: 0; }
+  .options select { display: block; width: 100%; margin-top: 2px; }
+  .hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .kpi small { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+  tr.ref td { font-size: 12px; color: var(--muted); }
+
+  h3.group { font-size: 13px; color: var(--navy); border-top: 1px solid var(--line); padding-top: 12px; margin: 16px 0 10px; }
+  .tag { font-size: 12px; color: var(--muted); }
+  .hint:empty { display: none; }
+
+  /* 이익(초록) / 손실(빨강): 다른 색 규칙보다 우선 적용 */
+  .profit, .kpi strong.profit, tr.strong td.profit { color: var(--profit); }
+  .loss, .kpi strong.loss, tr.strong td.loss { color: var(--loss); }
+
+  /* 모바일 화면 */
+  @media (max-width: 800px) {
+    .kpis, .layout { grid-template-columns: minmax(0, 1fr); }
+    header { padding: 14px 16px; }
+    .card { padding: 16px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>이커머스 프로모션 손익 계산기 V2.1</h1>
+  <p>손익은 VAT 별도 공급가액 기준 · 일반과세자, 10% 과세 상품, 매입세액 전액 공제·플랫폼 분담금 전액 보전 가정 · 반품, 고정비 제외</p>
+</header>
+
+<main>
+  <section class="kpis">
+    <div class="card kpi"><span>총 매출액 (VAT 별도)</span><strong id="kpi-revenue">-</strong><small id="kpi-gross">-</small></div>
+    <div class="card kpi"><span>공헌이익 (VAT 별도)</span><strong id="kpi-profit">-</strong></div>
+    <div class="card kpi"><span>공헌이익률</span><strong id="kpi-margin">-</strong></div>
+  </section>
+
+  <div class="layout">
+    <section class="card">
+      <h2>입력 항목</h2>
+      <form id="form" novalidate></form>
+    </section>
+
+    <div class="results">
+      <section class="card">
+        <h2>계산 결과</h2>
+        <table><tbody id="result-body"></tbody></table>
+        <p class="note" id="basis-note"></p>
+      </section>
+      <section class="card">
+        <h2>비용 및 이익 구성</h2>
+        <div class="chart">
+          <svg id="donut" viewBox="0 0 42 42" role="img" aria-label="비용 및 이익 구성 도넛 차트"></svg>
+          <ul class="legend" id="legend"></ul>
+        </div>
+        <p class="note" id="chart-note"></p>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script>
+"use strict";
+
+/* ============================================================
+   1. 설정: 항목을 추가하거나 바꿀 때는 주로 이 부분을 수정합니다
+   ============================================================ */
+
+// 부가세율 (10% 과세 상품)
+const VAT_RATE = 0.1;
+
+// 채널 목록: 이름만 관리합니다. 수수료율은 계약 조건에 맞춰 직접 입력합니다
+const CHANNELS = [
+  "네이버 스마트스토어", "쿠팡 3P", "올리브영", "카카오톡 선물하기", "11번가",
+  "G마켓·옥션", "자사몰", "홈쇼핑", "공동구매", "기타"
+];
+
+// 선택 상자 목록 [값, 화면 표시]
+const OPTIONS = {
+  channel:  CHANNELS.map((c) => [c, c]),
+  coupon:   [["none", "미적용"], ["fixed", "정액 할인"], ["rate", "정률 할인"]],
+  shipping: [["free", "무료배송"], ["paid", "유료배송"]],
+  vat:      [["incl", "VAT 포함"], ["excl", "VAT 별도"]],
+  target:   [["pre", "쿠폰 적용 전 판매금액"], ["paid", "고객 실결제 상품금액"], ["brand", "브랜드 귀속 상품금액"]],
+  base:     [["incl", "VAT 포함 금액"], ["excl", "VAT 별도 금액"]],
+  ship:     [["no", "배송비 제외"], ["yes", "배송비 포함"]]
+};
+
+// 선택 상자 초기값
+const CHOICES = { channel: "기타", coupon: "none", shipping: "free" };
+
+// 입력 항목에 딸린 선택 상자 (항목에 같은 이름의 값이 있으면 만들어집니다)
+const SUB_OPTIONS = [
+  { key: "target", label: "산정 대상",      list: "target" },
+  { key: "base",   label: "산정 VAT 기준",  list: "base" },
+  { key: "fee",    label: "산출액 VAT",     list: "vat" },
+  { key: "ship",   label: "고객 배송비",    list: "ship" }
+];
+
+/* 입력 항목
+   value: 초기값, max: 허용 최댓값, comma: 천 단위 콤마, integer: 정수만 허용
+   vat: 입력 금액의 VAT 기준, fixedVat: VAT 기준이 고정된 항목의 안내
+   when: 이 조건일 때만 화면에 보이고 검증합니다                        */
+const FIELDS = [
+  { id: "price",         label: "정상 판매가",     unit: "원", value: 29900, max: 1e10, comma: true, vat: "incl" },
+  { id: "discount",      label: "할인율",          unit: "%",  value: 0,     max: 100 },
+  { id: "cost",          label: "상품 원가",       unit: "원", value: 8000,  max: 1e10, comma: true, vat: "excl" },
+  { id: "couponAmount",  label: "개당 쿠폰 금액",  unit: "원", value: 3000,  max: 1e10, comma: true, integer: true,
+    fixedVat: "VAT 포함", when: (c) => c.coupon === "fixed" },
+  { id: "couponRate",    label: "쿠폰 할인율",     unit: "%",  value: 10,    max: 100, when: (c) => c.coupon === "rate" },
+  { id: "couponCap",     label: "개당 최대 할인 금액", unit: "원", value: 0, max: 1e10, comma: true, integer: true,
+    fixedVat: "VAT 포함", when: (c) => c.coupon === "rate" },
+  { id: "platformShare", label: "플랫폼 쿠폰 분담률", unit: "%", value: 0,   max: 100, when: (c) => c.coupon !== "none" },
+  { id: "feeRate",       label: "채널 수수료율",   unit: "%",  value: 15,    max: 100,
+    target: "paid", base: "incl", fee: "excl", ship: "no" },
+  { id: "adRate",        label: "광고비율",        unit: "%",  value: 10,    max: 100,
+    target: "paid", base: "incl", fee: "excl" },
+  { id: "quantity",      label: "예상 판매수량",   unit: "개", value: 1000,  max: 1e8,  comma: true, integer: true },
+  { id: "orders",        label: "예상 주문 건수",  unit: "건", value: 1000,  max: 1e8,  comma: true, integer: true },
+  { id: "logistics",     label: "주문 건당 물류비", unit: "원", value: 3000, max: 1e10, comma: true, vat: "excl" },
+  { id: "shippingFee",   label: "건당 고객 부담 배송비", unit: "원", value: 3000, max: 1e10, comma: true, integer: true,
+    fixedVat: "VAT 포함", when: (c) => c.shipping === "paid" }
+];
+
+// 입력 화면 배치 순서 ("#"은 소제목, "@"는 선택 상자)
+const LAYOUT = [
+  "@channel", "price", "discount", "cost",
+  "#쿠폰", "@coupon", "couponAmount", "couponRate", "couponCap", "platformShare",
+  "#수수료·광고비", "feeRate", "adRate",
+  "#판매·배송", "quantity", "orders", "logistics", "@shipping", "shippingFee"
+];
+
+const CHOICE_LABELS = { channel: "판매 채널", coupon: "쿠폰 유형", shipping: "배송 조건" };
+
+// 결과 표에 보여줄 항목 (key는 calculate 함수의 결과 이름과 같아야 합니다)
+const RESULT_ROWS = [
+  { key: "salePrice",        label: "개당 할인가 (쿠폰 적용 전)",       type: "won" },
+  { key: "couponUnit",       label: "개당 쿠폰 할인",                   type: "won" },
+  { key: "customerUnit",     label: "개당 고객 결제가",                 type: "won" },
+  { key: "preSales",         label: "쿠폰 적용 전 판매금액",            type: "won" },
+  { key: "customerPay",      label: "고객 결제 상품금액",               type: "won" },
+  { key: "couponTotal",      label: "총 쿠폰 할인 금액",                type: "won" },
+  { key: "brandCoupon",      label: "└ 브랜드 쿠폰 부담금",             type: "won" },
+  { key: "platformCoupon",   label: "└ 플랫폼 쿠폰 부담금",             type: "won" },
+  { key: "brandSales",       label: "브랜드 귀속 상품 매출",            type: "won" },
+  { key: "shippingIncome",   label: "고객 부담 배송비 수입",            type: "won" },
+  { key: "customerTotal",    label: "고객 최종 결제 금액 (상품+배송비)", type: "won" },
+  { key: "revenue",          label: "총 매출액 (VAT 별도)",             type: "won",     strong: true },
+  { key: "totalCost",        label: "총 상품 원가",                     type: "won" },
+  { key: "totalFee",         label: "총 채널 수수료",                   type: "won" },
+  { key: "totalAd",          label: "총 광고비",                        type: "won" },
+  { key: "totalLogi",        label: "총 물류비",                        type: "won" },
+  { key: "variable",         label: "총 변동비",                        type: "won",     strong: true },
+  { key: "profit",           label: "공헌이익",                         type: "won",     strong: true, signed: true },
+  { key: "margin",           label: "공헌이익률",                       type: "percent", signed: true },
+  { key: "unitProfit",       label: "개당 공헌이익",                    type: "won",     signed: true },
+  { key: "outputVat",        label: "[참고] 매출 부가세",               type: "won",     ref: true },
+  { key: "inputVat",         label: "[참고] 매입 부가세",               type: "won",     ref: true },
+  { key: "vatDue",           label: "[참고] 예상 납부세액 (음수는 환급)", type: "won",   ref: true }
+];
+
+// 도넛 차트 조각
+const SLICES = [
+  { key: "totalCost", label: "상품 원가",   color: "#14285a" },
+  { key: "totalFee",  label: "채널 수수료", color: "#3f62b5" },
+  { key: "totalAd",   label: "광고비",      color: "#8aa4e0" },
+  { key: "totalLogi", label: "물류비",      color: "#b9c2d3" },
+  { key: "profit",    label: "공헌이익",    color: "#138a4b" }
+];
+
+/* ============================================================
+   2. 계산 로직 (화면과 분리된 순수 계산)
+
+   [반올림 기준] 모두 원 단위 반올림입니다
+   ① 개당 금액: 할인가, 정률 쿠폰액, 플랫폼 분담금을 각각 반올림
+      (브랜드 분담금 = 쿠폰액 − 플랫폼 분담금)
+   ② 합계 금액: 총 매출액(VAT 별도)과 비용 항목을 각각 한 번씩 반올림
+   ③ 공헌이익: 반올림한 정수끼리 더하고 뺌
+   ④ 비율: 계산값은 그대로 두고 화면에서만 소수 둘째 자리 반올림
+   ============================================================ */
+
+// VAT 포함 금액 → 공급가액: 금액 ÷ 1.1
+const toNet = (amount, vatType) => vatType === "incl" ? amount / (1 + VAT_RATE) : amount;
+
+// 개당 할인가(쿠폰 적용 전, VAT 포함) = 정상가 × (1 − 할인율)
+// 정상가를 VAT 별도로 입력했다면 1.1을 곱한 뒤 반올림합니다
+function getSalePrice(price, discount, vatType) {
+  const vatFactor = vatType === "excl" ? 1 + VAT_RATE : 1;
+  return Math.round(price * (100 - discount) * vatFactor / 100);
+}
+
+// 개당 쿠폰 할인액 (할인 적용 후 판매가 기준)
+function getCoupon(salePrice, v, type) {
+  if (type === "fixed") return v.couponAmount;
+  if (type !== "rate") return 0;
+  const amount = Math.round(salePrice * v.couponRate / 100);
+  return v.couponCap > 0 ? Math.min(amount, v.couponCap) : amount;   // 한도 0 = 제한 없음
+}
+
+/* v: 숫자 입력값, o: 선택값 */
+function calculate(v, o) {
+  // ── 개당 금액 ──
+  const salePrice    = getSalePrice(v.price, v.discount, o.price.vat);
+  const couponUnit   = getCoupon(salePrice, v, o.coupon);
+  const platformUnit = o.coupon === "none" ? 0 : Math.round(couponUnit * v.platformShare / 100);
+  const brandUnit    = couponUnit - platformUnit;
+  const customerUnit = salePrice - couponUnit;                        // 고객이 내는 상품값
+
+  // ── 상품금액 합계 (VAT 포함) ──
+  const preSales       = salePrice * v.quantity;
+  const customerPay    = customerUnit * v.quantity;
+  const couponTotal    = couponUnit * v.quantity;
+  const brandCoupon    = brandUnit * v.quantity;
+  const platformCoupon = platformUnit * v.quantity;
+  // 브랜드 귀속 상품 매출 = 고객 결제 상품금액 + 플랫폼 보전액 (= 쿠폰 전 금액 − 브랜드 부담금)
+  // 브랜드 부담 쿠폰은 여기서 한 번만 차감하고, 비용에는 넣지 않습니다
+  const brandSales     = customerPay + platformCoupon;
+
+  // ── 배송비 (VAT 포함) = 건당 고객 부담 배송비 × 주문 건수, 무료배송이면 0 ──
+  const shippingIncome = o.shipping === "paid" ? v.shippingFee * v.orders : 0;
+  const customerTotal  = customerPay + shippingIncome;
+
+  // 총 매출액(VAT 별도) = (브랜드 귀속 상품 매출 + 배송비 수입) ÷ 1.1
+  const grossRevenue = brandSales + shippingIncome;
+  const revenue      = Math.round(toNet(grossRevenue, "incl"));
+
+  // ── 비용 (VAT 별도) ──
+  // 원가 = 개당 원가 × 판매수량, 물류비 = 주문 건당 물류비 × 주문 건수
+  const totalCost = Math.round(toNet(v.cost * v.quantity, o.cost.vat));
+  const totalLogi = Math.round(toNet(v.logistics * v.orders, o.logistics.vat));
+
+  // 수수료·광고비 = 산정 대상 금액(+배송비 선택 시) × 요율 → 산출액이 VAT 포함이면 ÷ 1.1
+  const targets = { pre: preSales, paid: customerPay, brand: brandSales };
+  const byRate = (rate, option) => {
+    const amount = targets[option.target] + (option.ship === "yes" ? shippingIncome : 0);
+    const base = option.base === "incl" ? amount : toNet(amount, "incl");
+    return Math.round(toNet(base * rate / 100, option.fee));
+  };
+  const totalFee = byRate(v.feeRate, o.feeRate);
+  const totalAd  = byRate(v.adRate, o.adRate);
+
+  // ── 손익 ── 공헌이익 = 총 매출액 − 변동비 (모두 VAT 별도)
+  const variable = totalCost + totalFee + totalAd + totalLogi;
+  const profit   = revenue - variable;
+
+  // 참고: 예상 납부세액 = 매출세액 − 매입세액 (손익에는 반영하지 않음)
+  const outputVat = grossRevenue - revenue;
+  const inputVat  = Math.round(variable * VAT_RATE);
+  const vatDue    = outputVat - inputVat;
+
+  // 0으로 나누는 오류 방지: 계산할 수 없으면 null
+  const margin     = revenue > 0 ? profit / revenue * 100 : null;
+  const unitProfit = v.quantity > 0 ? profit / v.quantity : null;
+
+  return { salePrice, couponUnit, customerUnit, preSales, customerPay, couponTotal,
+           brandCoupon, platformCoupon, brandSales, shippingIncome, customerTotal,
+           revenue, totalCost, totalFee, totalAd, totalLogi, variable, profit,
+           margin, unitProfit, outputVat, inputVat, vatDue };
+}
+
+/* ============================================================
+   3. 표시 형식
+   ============================================================ */
+const $ = (id) => document.getElementById(id);
+
+// 화면에 보여줄 숫자로 반올림 (금액: 원 단위, 비율: 소수 둘째 자리). || 0 은 "-0" 방지
+function roundForDisplay(value, type) {
+  return (type === "percent" ? Math.round(value * 100) / 100 : Math.round(value)) || 0;
+}
+
+function format(value, type) {
+  if (value === null) return "-";
+  const shown = roundForDisplay(value, type);
+  return type === "percent" ? shown.toFixed(2) + "%" : shown.toLocaleString("ko-KR") + "원";
+}
+
+// 화면에 보이는 숫자를 기준으로 이익(초록)·손실(빨강)을 판정합니다
+function signClass(value, type) {
+  if (value === null) return "";
+  const shown = roundForDisplay(value, type);
+  return shown > 0 ? "profit" : shown < 0 ? "loss" : "";
+}
+
+// 29900 → "29,900" (소수점 아래는 그대로 유지)
+function addCommas(text) {
+  const [int, dec] = text.split(".");
+  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return dec === undefined ? grouped : grouped + "." + dec;
+}
+
+/* ============================================================
+   4. 입력값 읽기와 검증
+   ============================================================ */
+// 올바른 천 단위 콤마 형식: 1,000 / 29,900.5
+const GROUPED = /^\d{1,3}(,\d{3})*(\.\d*)?$/;
+
+let ordersLinked = true;   // 주문 건수가 판매수량을 따라가는 상태인지
+
+function validate(field) {
+  const input = $(field.id);
+  const raw = input.value.trim();
+
+  if (!field.comma && raw.includes(",")) return { error: "쉼표는 사용할 수 없습니다. 소수는 마침표(.)로 입력해 주세요." };
+  if (input.dataset.badComma) return { error: "쉼표 위치가 잘못되었습니다. 천 단위(예: 1,000)로 입력하거나 쉼표를 빼 주세요." };
+
+  const text = raw.replace(/,/g, "");
+  const number = Number(text);
+
+  if (text === "") return { error: "값을 입력해 주세요." };
+  if (text.startsWith("-")) return { error: "음수는 입력할 수 없습니다." };
+  if (!/^(\d+\.?\d*|\.\d+)$/.test(text)) return { error: "숫자만 입력해 주세요." };
+  if (field.integer && !Number.isInteger(number)) return { error: "정수로 입력해 주세요." };
+  if (number > field.max) return { error: field.max.toLocaleString("ko-KR") + field.unit + " 이하로 입력해 주세요." };
+  return { number };
+}
+
+// 선택값 읽기
+function readOptions() {
+  const options = {};
+  Object.keys(CHOICES).forEach((id) => { options[id] = $(id).value; });
+  FIELDS.forEach((f) => {
+    options[f.id] = {};
+    if (f.vat) options[f.id].vat = $(f.id + "-vat").value;
+    SUB_OPTIONS.forEach(({ key }) => {
+      if (f[key]) options[f.id][key] = $(f.id + "-" + key).value;
+    });
+  });
+  return options;
+}
+
+// 보이는 입력만 검사하고, 하나라도 잘못되면 null 을 돌려줍니다
+function readInputs(o) {
+  const values = {};
+  const errors = {};
+
+  FIELDS.forEach((f) => {
+    if (f.when && !f.when(o)) { values[f.id] = 0; return; }
+    const { number, error } = validate(f);
+    if (error) errors[f.id] = error;
+    else values[f.id] = number;
+  });
+
+  const ok = (...ids) => ids.every((id) => values[id] !== undefined);
+
+  // 쿠폰 금액은 할인 적용 후 판매가를 넘을 수 없습니다
+  if (o.coupon === "fixed" && ok("price", "discount", "couponAmount")) {
+    const salePrice = getSalePrice(values.price, values.discount, o.price.vat);
+    if (values.couponAmount > salePrice) {
+      errors.couponAmount = `할인 적용 후 판매가(${format(salePrice, "won")})를 넘을 수 없습니다.`;
+    }
+  }
+  // 1개 상품 기준이므로 주문 건수는 판매수량 이하이고, 판매가 있으면 1건 이상입니다
+  if (ok("quantity", "orders")) {
+    if (values.orders > values.quantity) errors.orders = "주문 건수는 판매수량 이하로 입력해 주세요.";
+    else if (values.quantity > 0 && values.orders === 0) errors.orders = "판매수량이 있으면 1건 이상이어야 합니다.";
+  }
+
+  FIELDS.forEach((f) => {
+    const input = $(f.id);
+    const error = errors[f.id];
+    input.closest(".field").classList.toggle("invalid", Boolean(error));
+    input.setAttribute("aria-invalid", Boolean(error));
+    $(f.id + "-error").textContent = error || "";
+  });
+
+  return Object.keys(errors).length ? null : values;
+}
+
+// 입력 중에도 콤마를 넣고, 커서 위치는 유지합니다
+function formatWhileTyping(input) {
+  const raw = input.value.replace(/,/g, "");
+  if (!/^\d*\.?\d*$/.test(raw)) return;   // 잘못된 값은 그대로 두고 오류 표시
+
+  const before = input.value.slice(0, input.selectionStart).replace(/,/g, "").length;
+  input.value = addCommas(raw);
+
+  let position = 0, count = 0;
+  while (position < input.value.length && count < before) {
+    if (input.value[position] !== ",") count++;
+    position++;
+  }
+  input.setSelectionRange(position, position);
+}
+
+// 사용자가 직접 넣은(타이핑·붙여넣기) 콤마가 잘못된 위치면 자동 정리하지 않고 오류로 남깁니다
+function handleCommaInput(input, inserted) {
+  const value = input.value.trim();
+  if (!value.includes(",") || GROUPED.test(value)) delete input.dataset.badComma;
+  else if (inserted.includes(",")) input.dataset.badComma = "1";
+
+  if (!input.dataset.badComma) formatWhileTyping(input);
+}
+
+/* ============================================================
+   5. 화면 그리기
+   ============================================================ */
+// 선택 상자 HTML
+const selectHtml = (id, list, attrs = "") =>
+  `<select id="${id}" ${attrs}>` +
+  OPTIONS[list].map(([value, text]) => `<option value="${value}">${text}</option>`).join("") +
+  `</select>`;
+
+const choiceHtml = (id) => `
+    <div class="field">
+      <div class="field-head"><label for="${id}">${CHOICE_LABELS[id]}</label></div>
+      ${selectHtml(id, id, 'class="wide"')}
+    </div>`;
+
+function fieldHtml(f) {
+  const vat = f.vat ? selectHtml(f.id + "-vat", "vat", `aria-label="${f.label} VAT 기준"`)
+                    : f.fixedVat ? `<span class="tag">${f.fixedVat}</span>` : "";
+  const subs = SUB_OPTIONS.filter((s) => f[s.key]).map((s) =>
+    `<label class="option">${s.label} ${selectHtml(f.id + "-" + s.key, s.list)}</label>`).join("");
+
+  return `
+    <div class="field" id="${f.id}-field">
+      <div class="field-head"><label for="${f.id}">${f.label}</label>${vat}</div>
+      <div class="input-wrap">
+        <input id="${f.id}" type="text" inputmode="${f.integer ? "numeric" : "decimal"}" autocomplete="off"
+               aria-describedby="${f.id}-error">
+        <em>${f.unit}</em>
+      </div>
+      <p class="error" id="${f.id}-error" aria-live="polite"></p>
+      ${subs ? `<div class="options">${subs}</div>` : ""}
+      <p class="hint" id="${f.id}-hint"></p>
+    </div>`;
+}
+
+function buildForm() {
+  $("form").innerHTML = LAYOUT.map((item) =>
+    item[0] === "#" ? `<h3 class="group">${item.slice(1)}</h3>` :
+    item[0] === "@" ? choiceHtml(item.slice(1)) :
+    fieldHtml(FIELDS.find((f) => f.id === item))
+  ).join("") + `<button type="button" id="reset">초기화</button>`;
+
+  FIELDS.forEach((f) => {
+    const input = $(f.id);
+    let inserted = "";
+    input.addEventListener("beforeinput", (e) => {
+      inserted = e.data || (e.dataTransfer && e.dataTransfer.getData("text/plain")) || "";
+    });
+    input.addEventListener("input", () => {
+      if (f.comma) handleCommaInput(input, inserted);
+      inserted = "";
+      if (f.id === "orders") ordersLinked = false;
+      if (f.id === "quantity" && ordersLinked) syncOrders();
+      render();
+    });
+  });
+  // 주문 건수를 비우고 벗어나면 다시 판매수량을 따라갑니다
+  $("orders").addEventListener("blur", () => {
+    if ($("orders").value.trim() === "") { ordersLinked = true; syncOrders(); render(); }
+  });
+  $("form").querySelectorAll("select").forEach((el) => el.addEventListener("change", render));
+  $("reset").addEventListener("click", resetForm);
+  $("form").addEventListener("submit", (e) => e.preventDefault());
+}
+
+function syncOrders() {
+  $("orders").value = $("quantity").value;
+  if ($("quantity").dataset.badComma) $("orders").dataset.badComma = "1";
+  else delete $("orders").dataset.badComma;
+}
+
+function resetForm() {
+  ordersLinked = true;
+  Object.entries(CHOICES).forEach(([id, value]) => { $(id).value = value; });
+  FIELDS.forEach((f) => {
+    $(f.id).value = f.comma ? addCommas(String(f.value)) : String(f.value);
+    delete $(f.id).dataset.badComma;
+    if (f.vat) $(f.id + "-vat").value = f.vat;
+    SUB_OPTIONS.forEach(({ key }) => {
+      if (f[key]) $(f.id + "-" + key).value = f[key];
+    });
+  });
+  render();
+}
+
+// 선택에 따라 입력 항목을 보이거나 숨기고, 안내 문구를 갱신합니다
+function renderForm(o, values) {
+  FIELDS.forEach((f) => { if (f.when) $(f.id + "-field").hidden = !f.when(o); });
+
+  const share = values ? values.platformShare : null;
+  $("platformShare-hint").textContent = share === null ? "" :
+    `브랜드 부담률 ${Math.round((100 - share) * 100) / 100}% (자동 계산)`;
+  $("couponCap-hint").textContent = "0을 입력하면 한도 없이 적용합니다.";
+  $("orders-hint").textContent = ordersLinked
+    ? "판매수량과 동일하게 자동 입력 중입니다. 합배송이면 직접 입력하세요."
+    : "직접 입력한 값입니다. 비우면 판매수량을 다시 따라갑니다.";
+  $("feeRate-hint").textContent = `${o.channel} 계약 요율과 산정 조건을 직접 확인해 입력하세요.`;
+}
+
+function renderKpis(r) {
+  const set = (id, value, type, signed) => {
+    $(id).textContent = r ? format(value, type) : "-";
+    $(id).className = r && signed ? signClass(value, type) : "";
+  };
+  set("kpi-revenue", r && r.revenue, "won", false);
+  set("kpi-profit",  r && r.profit,  "won", true);
+  set("kpi-margin",  r && r.margin,  "percent", true);
+  $("kpi-gross").textContent = "고객 최종 결제(VAT 포함) " + (r ? format(r.customerTotal, "won") : "-");
+}
+
+function renderTable(r) {
+  $("result-body").innerHTML = RESULT_ROWS.map((row) => `
+    <tr class="${row.strong ? "strong" : row.ref ? "ref" : ""}" data-key="${row.key}">
+      <td>${row.label}</td>
+      <td class="${r && row.signed ? signClass(r[row.key], row.type) : ""}">${r ? format(r[row.key], row.type) : "-"}</td>
+    </tr>`).join("");
+}
+
+// 현재 적용 중인 산정 조건을 글로 보여줍니다
+function renderNotes(o) {
+  const text = (list, value) => OPTIONS[list].find(([key]) => key === value)[1];
+  const describe = (name, c) =>
+    `${name}: ${text("target", c.target)}(${text("base", c.base)}${c.ship === "yes" ? ", 배송비 포함" : c.ship === "no" ? ", 배송비 제외" : ""}), 산출액 ${text("vat", c.fee)}`;
+
+  $("basis-note").textContent =
+    `적용 채널: ${o.channel} · ${describe("수수료", o.feeRate)} · ${describe("광고비", o.adRate)} · 상품금액과 배송비 행은 VAT 포함, 매출액·비용·손익은 VAT 별도`;
+}
+
+function renderChart(r) {
+  // 손실일 때는 음수 조각을 그릴 수 없으므로 비용 구성만 표시합니다
+  const isLoss = Boolean(r) && r.profit < 0;
+  const items = SLICES.filter((s) => !(isLoss && s.key === "profit"));
+  const total = r ? items.reduce((sum, s) => sum + Math.max(r[s.key], 0), 0) : 0;
+
+  // 반지름 15.915 → 원 둘레가 100 이 되어 비율(%)을 그대로 쓸 수 있습니다
+  const ring = (color, share, offset) =>
+    `<circle cx="21" cy="21" r="15.915" fill="none" stroke="${color}" stroke-width="6"
+       stroke-dasharray="${share} ${100 - share}" stroke-dashoffset="${-offset}"
+       transform="rotate(-90 21 21)"></circle>`;
+
+  let svg = ring("#e9ecf3", 100, 0);
+  let legend = "";
+  let offset = 0;
+
+  if (total > 0) {
+    items.forEach((s) => {
+      const amount = Math.max(r[s.key], 0);
+      const share = amount / total * 100;
+      svg += ring(s.color, share, offset);
+      offset += share;
+      legend += `<li><i style="background:${s.color}"></i>${s.label}
+                 <b>${format(amount, "won")} · ${share.toFixed(1)}%</b></li>`;
+    });
+  }
+  if (isLoss) {
+    legend += `<li class="loss"><i style="background:var(--loss)"></i>공헌손실<b>${format(r.profit, "won")}</b></li>`;
+  }
+
+  // 도넛 가운데 글자
+  const margin = r ? r.margin : null;
+  const color = { profit: "var(--profit)", loss: "var(--loss)", "": "var(--navy)" }[signClass(margin, "percent")];
+  svg += `<text x="21" y="19.5" text-anchor="middle" font-size="2.8" fill="#6b7386">공헌이익률</text>
+          <text x="21" y="25" text-anchor="middle" font-size="4.4" font-weight="700"
+                style="fill:${color}">${format(margin, "percent")}</text>`;
+
+  $("donut").innerHTML = svg;
+  $("legend").innerHTML = legend;
+  $("chart-note").textContent =
+    !r ? "입력값을 확인하면 차트가 표시됩니다." :
+    total === 0 ? "표시할 금액이 없습니다." :
+    isLoss ? "손실 상태입니다. 도넛은 총 변동비의 구성 비율을 보여줍니다." :
+    "도넛 전체는 총 매출액(VAT 별도, 배송비 수입 포함) 100%입니다.";
+}
+
+// 입력 → 검증 → 계산 → 화면 갱신
+function render() {
+  const options = readOptions();
+  const values = readInputs(options);
+  const result = values ? calculate(values, options) : null;   // 오류가 있으면 결과를 숨깁니다
+  renderForm(options, values);
+  renderNotes(options);
+  renderKpis(result);
+  renderTable(result);
+  renderChart(result);
+}
+
+/* ============================================================
+   6. 시작
+   ============================================================ */
+buildForm();
+resetForm();
+</script>
+</body>
+</html>
